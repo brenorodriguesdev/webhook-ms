@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://webhook-ms.local/schemas/intake-body.schema.json",
+  "title": "IntakeBody",
+  "description": "POST /webhooks/{source} JSON body (V1). Restricted to eventType + payload for validation simplicity per specification.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["eventType", "payload"],
+  "properties": {
+    "eventType": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Selects route together with path parameter source; matched against active WebhookRouteConfiguration."
+    },
+    "payload": {
+      "type": "object",
+      "description": "Opaque object for transformation; may be empty."
+    }
+  }
+}

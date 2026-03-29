@@ -1,0 +1,49 @@
+{
+  "name": "webhook-ms",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc && tsc-alias -p tsconfig.json",
+    "start:api": "node dist/main/server.js",
+    "start:worker": "node dist/main/worker.js",
+    "dev:api": "node --import tsx src/main/server.ts",
+    "dev:worker": "node --import tsx src/main/worker.ts",
+    "test": "NODE_OPTIONS=--experimental-vm-modules jest --config jest.config.cjs",
+    "test:unit": "NODE_OPTIONS=--experimental-vm-modules jest --config jest.config.cjs --testPathPattern=tests/unit",
+    "test:e2e": "NODE_OPTIONS=--experimental-vm-modules jest --config jest.config.cjs --testPathPattern=tests/e2e",
+    "test:coverage": "NODE_OPTIONS=--experimental-vm-modules jest --config jest.config.cjs --coverage",
+    "test:watch": "NODE_OPTIONS=--experimental-vm-modules jest --config jest.config.cjs --watch",
+    "docker:up": "docker compose up -d --build",
+    "docker:down": "docker compose down -v",
+    "tf:init": "cd terraform/envs/dev && terraform init",
+    "tf:plan": "cd terraform/envs/dev && terraform plan",
+    "tf:apply": "cd terraform/envs/dev && terraform apply",
+    "tf:destroy": "cd terraform/envs/dev && terraform destroy"
+  },
+  "dependencies": {
+    "@aws-sdk/client-dynamodb": "^3.758.0",
+    "@aws-sdk/client-sqs": "^3.758.0",
+    "@aws-sdk/lib-dynamodb": "^3.758.0",
+    "@opentelemetry/api": "^1.9.0",
+    "@opentelemetry/exporter-trace-otlp-http": "^0.57.2",
+    "@opentelemetry/resources": "^1.30.1",
+    "@opentelemetry/sdk-trace-base": "^1.30.1",
+    "@opentelemetry/sdk-trace-node": "^1.30.1",
+    "@opentelemetry/semantic-conventions": "^1.28.0",
+    "@scalar/express-api-reference": "^0.9.5",
+    "express": "^4.21.2"
+  },
+  "devDependencies": {
+    "@types/express": "^4.17.21",
+    "@types/jest": "^29.5.14",
+    "@types/node": "^22.13.10",
+    "@types/supertest": "^6.0.2",
+    "jest": "^29.7.0",
+    "supertest": "^7.0.0",
+    "ts-jest": "^29.3.0",
+    "tsc-alias": "^1.8.10",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.2"
+  }
+}

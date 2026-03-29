@@ -1,0 +1,160 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://webhook-ms.local/schemas/webhook-route-configuration.schema.json",
+  "title": "WebhookRouteConfiguration",
+  "description": "Route configuration validation. Root validates the full persisted resource (GET/PUT/201 responses, PUT request). For POST /webhook-routes body, validate against #/$defs/WebhookRouteConfigurationCreate (omits server-generated id, createdAt, updatedAt).",
+  "allOf": [
+    {
+      "$ref": "#/$defs/WebhookRouteConfiguration"
+    }
+  ],
+  "$defs": {
+    "envRefName": {
+      "type": "string",
+      "pattern": "^[A-Z0-9_]+$",
+      "description": "Logical environment variable name per configuration management rules."
+    },
+    "inboundVerificationNone": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": {
+        "type": { "const": "none" }
+      }
+    },
+    "inboundVerificationHmacSha256": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "headerName", "secretRef"],
+      "properties": {
+        "type": { "const": "hmac_sha256" },
+        "headerName": {
+          "type": "string",
+          "minLength": 1,
+          "description": "HMAC-SHA256 over raw request body for authenticity and integrity verification (not encryption)."
+        },
+        "secretRef": { "$ref": "#/$defs/envRefName" }
+      }
+    },
+    "inboundVerification": {
+      "oneOf": [
+        { "$ref": "#/$defs/inboundVerificationNone" },
+        { "$ref": "#/$defs/inboundVerificationHmacSha256" }
+      ]
+    },
+    "destinationAuthNone": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": {
+        "type": { "const": "none" }
+      }
+    },
+    "destinationAuthBearerToken": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "tokenRef"],
+      "properties": {
+        "type": { "const": "bearer_token" },
+        "tokenRef": { "$ref": "#/$defs/envRefName" }
+      }
+    },
+    "destinationAuthStaticHeader": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "headerName", "valueRef"],
+      "properties": {
+        "type": { "const": "static_header" },
+        "headerName": { "type": "string", "minLength": 1 },
+        "valueRef": { "$ref": "#/$defs/envRefName" }
+      }
+    },
+    "destinationAuth": {
+      "oneOf": [
+        { "$ref": "#/$defs/destinationAuthNone" },
+        { "$ref": "#/$defs/destinationAuthBearerToken" },
+        { "$ref": "#/$defs/destinationAuthStaticHeader" }
+      ]
+    },
+    "transformationRules": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "V1 mapping: output key to non-empty dot-path string."
+    },
+    "WebhookRouteConfigurationCreate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "source",
+        "eventType",
+        "destinationUrl",
+        "method",
+        "isActive",
+        "transformationRules",
+        "inboundVerification",
+        "destinationAuth"
+      ],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "source": { "type": "string", "minLength": 1 },
+        "eventType": { "type": "string", "minLength": 1 },
+        "destinationUrl": {
+          "type": "string",
+          "format": "uri"
+        },
+        "method": {
+          "type": "string",
+          "enum": ["GET", "POST", "PUT", "PATCH", "DELETE"]
+        },
+        "isActive": { "type": "boolean" },
+        "description": { "type": "string" },
+        "transformationRules": { "$ref": "#/$defs/transformationRules" },
+        "inboundVerification": { "$ref": "#/$defs/inboundVerification" },
+        "destinationAuth": { "$ref": "#/$defs/destinationAuth" }
+      }
+    },
+    "WebhookRouteConfiguration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "source",
+        "eventType",
+        "destinationUrl",
+        "method",
+        "isActive",
+        "transformationRules",
+        "inboundVerification",
+        "destinationAuth",
+        "createdAt",
+        "updatedAt"
+      ],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "name": { "type": "string", "minLength": 1 },
+        "source": { "type": "string", "minLength": 1 },
+        "eventType": { "type": "string", "minLength": 1 },
+        "destinationUrl": {
+          "type": "string",
+          "format": "uri"
+        },
+        "method": {
+          "type": "string",
+          "enum": ["GET", "POST", "PUT", "PATCH", "DELETE"]
+        },
+        "isActive": { "type": "boolean" },
+        "description": { "type": "string" },
+        "transformationRules": { "$ref": "#/$defs/transformationRules" },
+        "inboundVerification": { "$ref": "#/$defs/inboundVerification" },
+        "destinationAuth": { "$ref": "#/$defs/destinationAuth" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      }
+    }
+  }
+}

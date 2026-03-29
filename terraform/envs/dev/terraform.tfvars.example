@@ -1,0 +1,8 @@
+# # terraform/envs/dev/terraform.tfvars.example
+aws_region   = "us-east-1"
+project_name = "webhook-ms"
+environment  = "dev"
+tags = {
+  Project = "webhook-ms"
+  Env     = "dev"
+}

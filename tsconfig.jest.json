@@ -1,0 +1,24 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "isolatedModules": true,
+    "noEmit": true,
+    "rootDir": ".",
+    "types": ["jest", "node"],
+    "paths": {
+      "@domain/contracts": ["src/domain/contracts/index.ts"],
+      "@domain/entities": ["src/domain/entities/index.ts"],
+      "@domain/errors": ["src/domain/errors/index.ts"],
+      "@domain/*": ["src/domain/*"],
+      "@application/*": ["src/application/*"],
+      "@infra/*": ["src/infra/*"],
+      "@presentation/*": ["src/presentation/*"],
+      "@validation/*": ["src/validation/*"],
+      "@main/*": ["src/main/*"],
+      "@tests/*": ["tests/*"]
+    }
+  },
+  "include": ["src/**/*", "tests/**/*"]
+}

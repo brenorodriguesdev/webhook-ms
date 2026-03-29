@@ -1,0 +1,599 @@
+openapi: 3.1.0
+info:
+  title: webhook-ms API
+  version: 1.0.0
+  description: |
+    HTTP contract for webhook-ms (intake + webhook route configuration CRUD).
+    Inbound API authentication is enforced outside this service (e.g. API Gateway).
+    Payload verification (e.g. HMAC-SHA256) is performed before enqueueing per route configuration.
+
+servers:
+  - url: /
+    description: |
+      Service root. Deployments may use a version prefix (e.g. set server URL to `/v1`) per product convention.
+
+paths:
+  /webhooks/{source}:
+    post:
+      operationId: intakeWebhook
+      summary: Accept a webhook event (asynchronous processing)
+      description: |
+        Validates the intake body, resolves an active route for `(path source, body eventType)`,
+        verifies payload authenticity when configured, enqueues to SQS, returns 202.
+      parameters:
+        - $ref: "#/components/parameters/SourcePath"
+        - $ref: "#/components/parameters/TraceIdHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/IntakeBody"
+      responses:
+        "202":
+          description: Accepted for asynchronous processing
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebhookAcceptedResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/VerificationFailed"
+        "403":
+          $ref: "#/components/responses/VerificationFailed"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "422":
+          $ref: "#/components/responses/NoMatchingRoute"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /webhook-routes:
+    get:
+      operationId: listWebhookRoutes
+      summary: List webhook route configurations
+      parameters:
+        - $ref: "#/components/parameters/FilterSource"
+        - $ref: "#/components/parameters/FilterEventType"
+        - $ref: "#/components/parameters/FilterIsActive"
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: Paginated list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebhookRouteListResponse"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+    post:
+      operationId: createWebhookRoute
+      summary: Create a webhook route configuration
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WebhookRouteConfigurationCreate"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebhookRouteConfiguration"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /webhook-routes/{id}:
+    get:
+      operationId: getWebhookRoute
+      summary: Get a webhook route configuration by id
+      parameters:
+        - $ref: "#/components/parameters/RouteId"
+      responses:
+        "200":
+          description: Found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebhookRouteConfiguration"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+    put:
+      operationId: updateWebhookRoute
+      summary: Replace a webhook route configuration
+      parameters:
+        - $ref: "#/components/parameters/RouteId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WebhookRouteConfiguration"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebhookRouteConfiguration"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+    delete:
+      operationId: deleteWebhookRoute
+      summary: Delete a webhook route configuration
+      parameters:
+        - $ref: "#/components/parameters/RouteId"
+      responses:
+        "204":
+          description: Deleted
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+components:
+  parameters:
+    SourcePath:
+      name: source
+      in: path
+      required: true
+      description: Case-sensitive; must match `WebhookRouteConfiguration.source` for routing.
+      schema:
+        type: string
+        minLength: 1
+
+    TraceIdHeader:
+      name: x-trace-id
+      in: header
+      required: false
+      description: Client-supplied trace identifier; server generates one if absent.
+      schema:
+        type: string
+        minLength: 1
+
+    RouteId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        minLength: 1
+
+    FilterSource:
+      name: source
+      in: query
+      required: false
+      schema:
+        type: string
+
+    FilterEventType:
+      name: eventType
+      in: query
+      required: false
+      schema:
+        type: string
+
+    FilterIsActive:
+      name: isActive
+      in: query
+      required: false
+      schema:
+        type: boolean
+
+    Page:
+      name: page
+      in: query
+      required: false
+      description: 1-based page index
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+
+    PageSize:
+      name: pageSize
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+
+  schemas:
+    IntakeBody:
+      type: object
+      description: |
+        V1 intake envelope. Additional top-level properties are not allowed in this contract
+        (minimal consistent interpretation of the spec's optional restriction).
+      additionalProperties: false
+      required:
+        - eventType
+        - payload
+      properties:
+        eventType:
+          type: string
+          minLength: 1
+          description: Matched with path `source` against an active route configuration.
+        payload:
+          type: object
+          description: Opaque object for transformation; may be empty.
+
+    WebhookAcceptedResponse:
+      type: object
+      required:
+        - eventId
+        - traceId
+        - receivedAt
+      properties:
+        eventId:
+          type: string
+          format: uuid
+          description: UUID v4 generated by the service for this accepted event.
+        traceId:
+          type: string
+          format: uuid
+          description: From `x-trace-id` or server-generated.
+        receivedAt:
+          type: string
+          format: date-time
+          description: RFC 3339 timestamp (UTC) when the request was accepted.
+
+    TransformationRules:
+      type: object
+      description: Map of output property name to dot-path expression (V1 mapping strategy).
+      additionalProperties:
+        type: string
+        minLength: 1
+
+    EnvRefName:
+      type: string
+      pattern: "^[A-Z0-9_]+$"
+      description: Logical environment variable name for secret/token resolution (not the secret value).
+
+    InboundVerification:
+      description: Inbound payload verification (authenticity and integrity). Not encryption.
+      oneOf:
+        - $ref: "#/components/schemas/InboundVerificationNone"
+        - $ref: "#/components/schemas/InboundVerificationHmacSha256"
+      discriminator:
+        propertyName: type
+        mapping:
+          none: "#/components/schemas/InboundVerificationNone"
+          hmac_sha256: "#/components/schemas/InboundVerificationHmacSha256"
+
+    InboundVerificationNone:
+      type: object
+      additionalProperties: false
+      required:
+        - type
+      properties:
+        type:
+          type: string
+          const: none
+
+    InboundVerificationHmacSha256:
+      type: object
+      additionalProperties: false
+      required:
+        - type
+        - headerName
+        - secretRef
+      properties:
+        type:
+          type: string
+          const: hmac_sha256
+        headerName:
+          type: string
+          minLength: 1
+          description: HTTP header containing the signature (lookup is case-insensitive per HTTP conventions).
+        secretRef:
+          $ref: "#/components/schemas/EnvRefName"
+
+    DestinationAuth:
+      oneOf:
+        - $ref: "#/components/schemas/DestinationAuthNone"
+        - $ref: "#/components/schemas/DestinationAuthBearerToken"
+        - $ref: "#/components/schemas/DestinationAuthStaticHeader"
+      discriminator:
+        propertyName: type
+        mapping:
+          none: "#/components/schemas/DestinationAuthNone"
+          bearer_token: "#/components/schemas/DestinationAuthBearerToken"
+          static_header: "#/components/schemas/DestinationAuthStaticHeader"
+
+    DestinationAuthNone:
+      type: object
+      additionalProperties: false
+      required:
+        - type
+      properties:
+        type:
+          type: string
+          const: none
+
+    DestinationAuthBearerToken:
+      type: object
+      additionalProperties: false
+      required:
+        - type
+        - tokenRef
+      properties:
+        type:
+          type: string
+          const: bearer_token
+        tokenRef:
+          $ref: "#/components/schemas/EnvRefName"
+
+    DestinationAuthStaticHeader:
+      type: object
+      additionalProperties: false
+      required:
+        - type
+        - headerName
+        - valueRef
+      properties:
+        type:
+          type: string
+          const: static_header
+        headerName:
+          type: string
+          minLength: 1
+        valueRef:
+          $ref: "#/components/schemas/EnvRefName"
+
+    HttpMethod:
+      type: string
+      description: HTTP method used when delegating to the destination.
+      enum:
+        - GET
+        - POST
+        - PUT
+        - PATCH
+        - DELETE
+
+    WebhookRouteConfiguration:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - name
+        - source
+        - eventType
+        - destinationUrl
+        - method
+        - isActive
+        - transformationRules
+        - inboundVerification
+        - destinationAuth
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+          minLength: 1
+        name:
+          type: string
+          minLength: 1
+        source:
+          type: string
+          minLength: 1
+        eventType:
+          type: string
+          minLength: 1
+        destinationUrl:
+          type: string
+          format: uri
+          description: Absolute URL; HTTPS recommended.
+        method:
+          $ref: "#/components/schemas/HttpMethod"
+        isActive:
+          type: boolean
+          description: If false, the route does not match intake.
+        description:
+          type: string
+        transformationRules:
+          $ref: "#/components/schemas/TransformationRules"
+        inboundVerification:
+          $ref: "#/components/schemas/InboundVerification"
+        destinationAuth:
+          $ref: "#/components/schemas/DestinationAuth"
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    WebhookRouteConfigurationCreate:
+      type: object
+      additionalProperties: false
+      required:
+        - name
+        - source
+        - eventType
+        - destinationUrl
+        - method
+        - isActive
+        - transformationRules
+        - inboundVerification
+        - destinationAuth
+      properties:
+        name:
+          type: string
+          minLength: 1
+        source:
+          type: string
+          minLength: 1
+        eventType:
+          type: string
+          minLength: 1
+        destinationUrl:
+          type: string
+          format: uri
+        method:
+          $ref: "#/components/schemas/HttpMethod"
+        isActive:
+          type: boolean
+        description:
+          type: string
+        transformationRules:
+          $ref: "#/components/schemas/TransformationRules"
+        inboundVerification:
+          $ref: "#/components/schemas/InboundVerification"
+        destinationAuth:
+          $ref: "#/components/schemas/DestinationAuth"
+
+    WebhookRouteListResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+        - page
+        - pageSize
+        - total
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/WebhookRouteConfiguration"
+        page:
+          type: integer
+          minimum: 1
+        pageSize:
+          type: integer
+          minimum: 1
+        total:
+          type: integer
+          minimum: 0
+
+    ErrorEnvelope:
+      type: object
+      additionalProperties: false
+      required:
+        - error
+      properties:
+        error:
+          type: object
+          additionalProperties: false
+          required:
+            - code
+            - message
+          properties:
+            code:
+              type: string
+              description: Stable machine-readable error code.
+            message:
+              type: string
+              description: Safe client-facing message.
+            traceId:
+              type: string
+              format: uuid
+              description: Correlation identifier when available.
+
+  responses:
+    BadRequest:
+      description: Invalid JSON body or missing required intake fields.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+          examples:
+            invalidJson:
+              value:
+                error:
+                  code: BAD_REQUEST
+                  message: "Invalid request body"
+                  traceId: 6ba7b810-9dad-11d1-80b4-00c04fd430c8
+
+    VerificationFailed:
+      description: Inbound payload verification failed (before enqueueing).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+          examples:
+            hmacFailed:
+              value:
+                error:
+                  code: VERIFICATION_FAILED
+                  message: Request could not be verified
+                  traceId: 6ba7b810-9dad-11d1-80b4-00c04fd430c8
+
+    NoMatchingRoute:
+      description: |
+        No active `WebhookRouteConfiguration` matches `(source, eventType)`.
+        The spec allows 404 or 422; this contract standardizes on 422 for this condition.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+          examples:
+            noRoute:
+              value:
+                error:
+                  code: NO_MATCHING_ROUTE
+                  message: No active route matches the request
+                  traceId: 6ba7b810-9dad-11d1-80b4-00c04fd430c8
+
+    PayloadTooLarge:
+      description: Request body exceeds configured maximum size.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+
+    NotFound:
+      description: Resource not found.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+
+    Conflict:
+      description: |
+        Violates uniqueness of `(source, eventType)` for active routes (configuration management rules).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+          examples:
+            duplicate:
+              value:
+                error:
+                  code: ROUTE_CONFLICT
+                  message: A route already exists for this source and event type
+                  traceId: 6ba7b810-9dad-11d1-80b4-00c04fd430c8
+
+    InternalError:
+      description: Unexpected server error.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+          examples:
+            internal:
+              value:
+                error:
+                  code: INTERNAL_ERROR
+                  message: An unexpected error occurred
+                  traceId: 6ba7b810-9dad-11d1-80b4-00c04fd430c8

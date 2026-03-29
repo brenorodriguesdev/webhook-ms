@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://webhook-ms.local/schemas/webhook-event-message.schema.json",
+  "title": "WebhookEventMessage",
+  "description": "SQS message body contract (V1). UTF-8 JSON, single object per message.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "eventId",
+    "source",
+    "eventType",
+    "receivedAt",
+    "traceId",
+    "routeConfigurationId",
+    "payload"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "type": "string",
+      "const": "1"
+    },
+    "eventId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Same id returned to the client in POST /webhooks/{source} 202 response."
+    },
+    "source": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Path parameter source from intake."
+    },
+    "eventType": {
+      "type": "string",
+      "minLength": 1,
+      "description": "eventType from intake body."
+    },
+    "receivedAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "RFC 3339 timestamp (UTC) at acceptance."
+    },
+    "traceId": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Correlation id from x-trace-id or server-generated."
+    },
+    "routeConfigurationId": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Matched WebhookRouteConfiguration.id."
+    },
+    "payload": {
+      "type": "object",
+      "description": "Deep clone of intake payload."
+    }
+  }
+}
